@@ -1,0 +1,48 @@
+{
+  "name": "logostub",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "npm@10.9.3",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "vite apps/web",
+    "build": "npm run check && vite build apps/web && node scripts/offline.ts",
+    "preview": "vite preview apps/web",
+    "check": "tsc --noEmit && node scripts/check.ts",
+    "mcp": "node apps/mcp/server.ts",
+    "cli": "node apps/cli/index.ts",
+    "test": "node --test tests/*.test.ts",
+    "test:parity": "node --test tests/browser.test.ts",
+    "test:interchange": "node --test tests/interchange.test.ts",
+    "schema": "node scripts/check.ts --write",
+    "test:replay": "node --test tests/engine.test.ts",
+    "pretest": "npm run build",
+    "benchmark": "node apps/cli/benchmark.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@noble/hashes": "1.8.0",
+    "@resvg/resvg-js": "2.6.2",
+    "graphemer": "1.4.0",
+    "harfbuzzjs": "0.10.0",
+    "lucide-react": "0.577.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.0",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "playwright": "1.58.2",
+    "prettier": "3.8.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.7"
+  }
+}

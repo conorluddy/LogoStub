@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+.vite/
+test-results/
+*.log
+.env*
+*.tsbuildinfo
+output/Wordmark-Engine.html
+__pycache__/
+output/LogoStub.html

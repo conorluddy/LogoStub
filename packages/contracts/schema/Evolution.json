@@ -1,0 +1,105 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "votes": {
+      "type": "object",
+      "properties": {
+        "sheetId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "actor": {
+          "type": "string",
+          "enum": [
+            "human",
+            "agent"
+          ]
+        },
+        "viewed": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "selected": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "rejected": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "reset": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sheetId",
+        "actor",
+        "viewed",
+        "selected",
+        "rejected",
+        "reset"
+      ],
+      "additionalProperties": false
+    },
+    "locks": {
+      "maxItems": 7,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "enum": [
+              "family",
+              "face",
+              "case",
+              "layout",
+              "segmentation",
+              "alignment",
+              "spacing"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "field",
+          "reference"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    }
+  },
+  "required": [
+    "votes",
+    "locks",
+    "seed",
+    "count"
+  ],
+  "additionalProperties": false
+}

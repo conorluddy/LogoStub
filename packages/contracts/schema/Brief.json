@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "boundaries": {
+      "maxItems": 8,
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 128
+      }
+    },
+    "mood": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "verbatim": {
+      "type": "boolean"
+    },
+    "algorithm": {
+      "type": "number",
+      "const": 2
+    },
+    "treatment": {
+      "type": "string",
+      "enum": [
+        "inline",
+        "capitals",
+        "tight",
+        "split",
+        "italic",
+        "initial",
+        "fit",
+        "stack",
+        "stepped",
+        "grid",
+        "pairing",
+        "dominant",
+        "punctuation",
+        "numeric",
+        "inclined"
+      ]
+    },
+    "family": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "aspect": {
+      "type": "string",
+      "enum": [
+        "wide",
+        "square",
+        "any"
+      ]
+    },
+    "exclude": {
+      "maxItems": 32,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 64
+      }
+    }
+  },
+  "required": [
+    "name",
+    "seed",
+    "count",
+    "boundaries",
+    "mood",
+    "verbatim"
+  ],
+  "additionalProperties": false
+}
