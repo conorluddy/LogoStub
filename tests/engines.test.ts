@@ -58,7 +58,13 @@ for (const engine of browsers) {
         )
         await page.waitForFunction(() => !!navigator.serviceWorker?.controller)
         await page.getByText('Saved locally').waitFor()
-        await page.context().setOffline(true)
+        // Stop the actual server. This also covers browsers whose emulated
+        // offline mode rejects the navigation before a service worker runs.
+        assert.ok(await page.evaluate(async () => !!(await caches.match(location.href))))
+        await new Promise<void>((ok, fail) => {
+          host.httpServer.close((err) => (err ? fail(err) : ok()))
+          if ('closeAllConnections' in host.httpServer) host.httpServer.closeAllConnections()
+        })
         await page.getByLabel('Sheet size').selectOption('64')
         const input = page.getByLabel('Brand name')
         await input.fill('Northstar')
@@ -87,7 +93,7 @@ for (const engine of browsers) {
         assert.equal(await tiles.nth(63).getAttribute('aria-pressed'), 'true')
         assert.deepEqual(errors, [])
       } finally {
-        host.httpServer.close()
+        if (host.httpServer.listening) host.httpServer.close()
         await browser.close()
       }
     },

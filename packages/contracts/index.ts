@@ -13,6 +13,10 @@ export const limits = {
   cells: 100,
   edits: 256,
   project: 20 * 1024 * 1024,
+  sheets: 500,
+  recipes: 10000,
+  variants: 10000,
+  replayUnits: 128000,
   pixels: 16000000,
 }
 export const pins = {
@@ -241,12 +245,12 @@ export const Project = z.strictObject({
     .max(500),
   projectId: id,
   revision: int.nonnegative(),
-  sheets: z.array(Sheet).min(1).max(500),
-  recipes: z.array(Recipe).min(1).max(10000),
-  favourites: z.array(id).max(10000),
+  sheets: z.array(Sheet).min(1).max(limits.sheets),
+  recipes: z.array(Recipe).min(1).max(limits.recipes),
+  favourites: z.array(id).max(limits.recipes),
   proofs: z.array(Frozen).min(1).max(100).optional(),
   feedback: z.array(Feedback).max(1000).optional(),
-  variants: z.array(z.strictObject({ parent: id, child: id })).max(10000),
+  variants: z.array(z.strictObject({ parent: id, child: id })).max(limits.variants),
 })
 export const Design = z.strictObject({
   kind: z.literal('wordmark-design'),

@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { nodeShape } from '../apps/cli/runtime.ts'
+import { revise } from '../packages/engine/compose.ts'
 import { evolve, allocate } from '../packages/engine/evolve.ts'
 import { learn, recordFeedback } from '../packages/engine/feedback.ts'
-import { openProject, appendSheet, favourite } from '../packages/engine/project.ts'
+import { openProject, appendSheet, favourite, addVariant, sheetId } from '../packages/engine/project.ts'
 import type { Evolution, Feedback } from '../packages/contracts/index.ts'
 const p = openProject(JSON.parse(readFileSync('fixtures/proofs/project.json', 'utf8')))
 const ids = p.recipes.map((r) => r.id)
@@ -84,4 +85,46 @@ test('exposure correction discounts prevalent uppercase', () => {
     )[0]
   }
   assert.ok(score(60) < score(16))
+})
+
+test('variant history must be reachable and acyclic, including after reverting an edit', () => {
+  const parent = p.recipes[0]
+  const first = revise(parent, { tracking: 1111 })
+  const second = revise(parent, { tracking: 2222 })
+  const edited = addVariant(addVariant(p, parent.id, first), first.id, second)
+  const restored = addVariant(edited, second.id, parent)
+  assert.deepEqual(restored.variants, edited.variants)
+  assert.equal(openProject(restored).recipes.length, p.recipes.length + 2)
+  const merged = addVariant(edited, ids[1], second)
+  assert.equal(openProject(merged).variants.length, 3)
+  for (const link of [
+    { parent: second.id, child: parent.id },
+    { parent: second.id, child: second.id },
+    { parent: first.id, child: second.id },
+    { parent: parent.id, child: '0'.repeat(64) },
+  ])
+    assert.throws(() => openProject({ ...edited, variants: [...edited.variants, link] }), {
+      code: 'INVALID_INPUT',
+    })
+  assert.throws(() => openProject({ ...edited, variants: [] }), /Unreachable/)
+  assert.throws(() => openProject({ ...p, feedback: [votes, votes] }), /Duplicate feedback/)
+  assert.throws(() => openProject({ ...p, favourites: [ids[0], ids[0]] }), /duplicate favourite/)
+})
+
+test('rehashed history cannot forge learned weights or duplicate parent votes', async () => {
+  const g = await evolve(p, { ...request, count: 8 }, ctx)
+  for (const bad of ['weights', 'parents']) {
+    const sheet = structuredClone(g.sheet)
+    if (bad === 'weights') sheet.round!.weights[0]++
+    else sheet.round!.lineage[0].parents = [ids[7], ids[7]]
+    sheet.id = sheetId(sheet)
+    assert.throws(() => openProject(appendSheet(p, sheet, g.recipes)), { code: 'INVALID_INPUT' })
+  }
+})
+
+test('replay guard rejects compact files that would expand past the project budget', () => {
+  const long = { ...p.recipes[0], source: 'A'.repeat(128) }
+  assert.throws(() => openProject({ ...p, recipes: Array.from({ length: 1001 }, () => long) }), {
+    code: 'LIMIT_EXCEEDED',
+  })
 })

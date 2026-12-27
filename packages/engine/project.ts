@@ -10,7 +10,7 @@ import {
 } from '../contracts/index.ts'
 import type { Sheet, Recipe } from '../contracts/index.ts'
 import { manifest, faces } from '../catalogue/index.ts'
-import { validateVotes, verifyLocks } from './feedback.ts'
+import { learn, validateVotes, verifyLocks } from './feedback.ts'
 import { thaw } from './frozen.ts'
 import { identify } from './compose.ts'
 export const assets = faces.map(({ id: asset, digest, family, source, licence, noticeDigest }) => ({
@@ -46,6 +46,52 @@ export function sheetId(s: Omit<Sheet, 'id'>) {
     ...(s.round ? { round: s.round } : {}),
   })
 }
+// A small JSON recipe can expand into hundreds of outlines. Bound replay
+// independently of the size limit on a file, including for browser autosaves.
+function withinBudget(p: Project) {
+  requireThat(
+    p.sheets.length <= limits.sheets &&
+      p.recipes.length <= limits.recipes &&
+      p.variants.length <= limits.variants &&
+      p.recipes.reduce((n, r) => n + r.source.length + r.edits.length, 0) <= limits.replayUnits,
+    'LIMIT_EXCEEDED',
+    'Project is too large to replay. Start a new project or import individual designs.',
+  )
+  return p
+}
+
+// Use a topological traversal so even a long chain of edits does not recurse.
+// Each root must be a numbered design. Multiple parents can refer to one child.
+function acyclic(p: Project, ids: Map<string, Recipe>) {
+  const children = new Map<string, Set<string>>()
+  const incoming = new Map<string, number>()
+  for (const { parent, child } of p.variants) {
+    const list = children.get(parent) ?? new Set<string>()
+    requireThat(
+      ids.has(parent) && ids.get(parent)?.source === ids.get(child)?.source && !list.has(child),
+      'INVALID_INPUT',
+      'Invalid or duplicate variant link.',
+    )
+    list.add(child)
+    children.set(parent, list)
+    incoming.set(child, (incoming.get(child) ?? 0) + 1)
+  }
+  const roots = new Set(p.sheets.flatMap((s) => s.rows.map((row) => row.recipeId)))
+  const ready = [...ids.keys()].filter((id) => !incoming.has(id))
+  requireThat(
+    ready.every((id) => roots.has(id)),
+    'INVALID_INPUT',
+    'Unreachable design in this project.',
+  )
+  for (const id of ready) {
+    for (const child of children.get(id) ?? []) {
+      const count = incoming.get(child)! - 1
+      incoming.set(child, count)
+      if (count === 0) ready.push(child)
+    }
+  }
+  return ready.length === ids.size
+}
 export function appendSheet(p: Project | undefined, sheet: Sheet, recipes: Recipe[]): Project {
   const base = p ?? {
     schemaVersion: 1,
@@ -61,30 +107,35 @@ export function appendSheet(p: Project | undefined, sheet: Sheet, recipes: Recip
   }
   const byId = new Map(base.recipes.map((r) => [r.id, r]))
   for (const recipe of recipes) byId.set(recipe.id, recipe)
-  return {
+  return withinBudget({
     ...base,
     revision: base.revision + 1,
     recipes: [...byId.values()],
     sheets: base.sheets.some((s) => s.id === sheet.id) ? base.sheets : [...base.sheets, sheet],
-  }
+  })
 }
 export function addVariant(p: Project, parent: string, recipe: Recipe): Project {
   requireThat(
-    p.recipes.some((r) => r.id === parent),
+    p.recipes.some((r) => r.id === parent && r.source === recipe.source),
     'NOT_FOUND',
     'Select an existing parent.',
   )
   requireThat(parent !== recipe.id, 'INVALID_INPUT', 'Change a setting before saving a variant.')
   const child = recipe.id
   const known = p.recipes.some((r) => r.id === child)
-  return {
+  const next = withinBudget({
     ...p,
     revision: p.revision + 1,
     recipes: known ? p.recipes : [...p.recipes, recipe],
     variants: p.variants.some((v) => v.child === child && v.parent === parent)
       ? p.variants
       : [...p.variants, { parent, child }],
-  }
+  })
+  // Undo can revisit an existing ancestor. Reuse its identity without adding
+  // an edge from the descendant back to that ancestor.
+  if (known && !acyclic(next, new Map(next.recipes.map((r) => [r.id, r]))))
+    return { ...p, revision: next.revision }
+  return next
 }
 export function favourite(p: Project, id: string): Project {
   requireThat(
@@ -98,7 +149,7 @@ export function favourite(p: Project, id: string): Project {
   return { ...p, revision: p.revision + 1, favourites: [...list] }
 }
 export function openProject(value: unknown) {
-  const p = Project.parse(value)
+  const p = withinBudget(Project.parse(value))
   requireThat(
     p.manifest === manifest && hash(p.versions) === hash(pins) && hash(p.assets) === hash(assets),
     'ASSET_MISSING',
@@ -135,10 +186,22 @@ export function openProject(value: unknown) {
         'INVALID_INPUT',
         'Broken round history.',
       )
-      validateVotes(p, votes)
+      const source = validateVotes(p, votes)
+      requireThat(
+        sheet.brief.name === source.brief.name &&
+          sheet.brief.seed === sheet.round.seed &&
+          sheet.brief.count === sheet.round.count &&
+          new Set(locks.map((l) => l.field)).size === locks.length &&
+          hash(sheet.round.weights) === hash(learn(source, votes, ids)),
+        'INVALID_INPUT',
+        'The recorded round does not match its parent or feedback.',
+      )
       for (const [i, entry] of lineage.entries()) {
         requireThat(
-          entry.parents.every((id) => votes.selected.includes(id)),
+          entry.parents.every((id) => votes.selected.includes(id)) &&
+            entry.parents.length === (entry.strategy === 'crossover' ? 2 : 1) &&
+            new Set(entry.parents).size === entry.parents.length &&
+            !source.rows.some((row) => row.recipeId === sheet.rows[i].recipeId),
           'INVALID_INPUT',
           'Unknown parent.',
         )
@@ -163,11 +226,18 @@ export function openProject(value: unknown) {
     }
   }
   requireThat(
-    [...p.favourites, ...p.variants.flatMap((v) => [v.parent, v.child])].every((id) => ids.has(id)),
+    new Set(p.favourites).size === p.favourites.length && p.favourites.every((id) => ids.has(id)),
     'INVALID_INPUT',
-    'Missing design reference.',
+    'Missing or duplicate favourite.',
   )
-  for (const votes of p.feedback ?? []) validateVotes(p, votes)
+  requireThat(acyclic(p, ids), 'INVALID_INPUT', 'Cyclic variant history.')
+  const voters = new Set<string>()
+  for (const votes of p.feedback ?? []) {
+    const key = votes.sheetId + votes.actor
+    requireThat(!voters.has(key), 'INVALID_INPUT', 'Duplicate feedback for this sheet and actor.')
+    voters.add(key)
+    validateVotes(p, votes)
+  }
   return p
 }
 export function parseJson(text: string) {

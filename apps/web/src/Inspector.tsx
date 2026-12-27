@@ -255,7 +255,17 @@ export function Inspector({
               >
                 <RotateCcw />
               </button>
-              <button className="border grow" disabled={!ready} onClick={() => save(recipe, proof)}>
+              <button
+                className="border grow"
+                disabled={!ready}
+                onClick={() => {
+                  try {
+                    save(recipe, proof)
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : 'Could not save variant.')
+                  }
+                }}
+              >
                 Save variant
               </button>
             </div>
