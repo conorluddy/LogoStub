@@ -64,7 +64,7 @@ npm test
 python3 pipelines/fonts/test_scout.py
 ```
 
-The tests build the app, check schema and asset digests, compare HarfBuzz paths in Node and a real browser worker, exercise stdio interchange and offline recovery, and verify optical edits and exports. Browser screenshots and sample PDFs land in `test-results/`. Run `npm run benchmark` for a 50-brief Node timing run.
+The tests build the app, check schema and asset digests, compare HarfBuzz paths in Node and a real browser worker, exercise stdio interchange and offline recovery, and verify optical edits and exports. Browser screenshots and sample PDFs land in `test-results/`. For the full CI browser set, install Firefox and WebKit with `npx playwright install firefox webkit` and run `LOGOSTUB_ALL_BROWSERS=1 npm test`. Run `npm run benchmark` for a 50-brief Node timing run.
 
 The [Pages workflow](.github/workflows/check.yml) tests pull requests. Successful builds of `main` deploy the tested static output to GitHub Pages. To roll back, revert the affected change on `main` and let the same checks run. Retain the original project files and font pack for replay.
 
@@ -72,6 +72,6 @@ The [Pages workflow](.github/workflows/check.yml) tests pull requests. Successfu
 
 This is an early release for Latin-script names, digits and ordinary punctuation. Unsupported text is reported without substituting missing glyphs. The [inventory](pipelines/fonts/README.md) lists more families than the bundled set. Only 22 pinned font files from the 14 bundled families are used for rendering. There are 15 layout treatments. Availability depends on the name, approved breaks and font. A constrained search may return fewer designs than requested.
 
-LogoStub scores are heuristics. Review spacing, readability and name availability before using artwork. The automated browser checks run in Chromium. Other browser engines and real mobile devices still need a full review.
+LogoStub scores are heuristics. Review spacing, readability and name availability before using artwork. CI checks Chromium, Firefox and WebKit. Real mobile devices and branded Safari still need a full review.
 
 Font copyright and [SIL Open Font License notices](fixtures/v1/licenses) accompany the unmodified files. The [font metadata snapshot](packages/catalogue/inventory.LICENSE), [HarfBuzz notices](packages/geometry/notices) and bundled JavaScript dependencies retain their own terms. The production build includes a combined `notices.txt`.

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { X, Heart } from 'lucide-react'
 import type { Scene } from '../../../packages/contracts/index.ts'
 import { viewBox } from '../../../packages/render/index.ts'
@@ -49,10 +49,16 @@ export function Modal({
   actions?: React.ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // Close the dialog before React removes it so the browser can restore
+  // keyboard focus to the control that opened it.
+  useLayoutEffect(() => {
     const d = ref.current!
+    const opener = document.activeElement
     d.showModal()
-    return () => d.close()
+    return () => {
+      d.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+    }
   }, [])
   return (
     <dialog
