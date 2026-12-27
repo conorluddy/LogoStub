@@ -1,7 +1,9 @@
+import { LocalProjects } from './LocalProjects.tsx'
+import type { Slot } from './storage.ts'
 import brand from './brand.svg?inline'
 import { SheetExports, ProofViewer, CompareDownload } from './Exports.tsx'
 import { FileDown } from 'lucide-react'
-import { parsePortable, serialize } from '../../../packages/engine/portable.ts'
+import { parsePortable, readPortable, serialize } from '../../../packages/engine/portable.ts'
 import { hash } from '../../../packages/contracts/index.ts'
 import { Round, useExposure } from './Round.tsx'
 import { Check, CheckSquare, GitBranch, Undo2 } from 'lucide-react'
@@ -32,7 +34,7 @@ import {
 import type { Brief, Project, Recipe, Scene } from '../../../packages/contracts/index.ts'
 import { limits, validateName } from '../../../packages/contracts/index.ts'
 import { lookup } from '../../../packages/catalogue/index.ts'
-import { appendSheet, favourite, addVariant, openProject } from '../../../packages/engine/project.ts'
+import { appendSheet, favourite, addVariant } from '../../../packages/engine/project.ts'
 import { example } from '../../../packages/engine/generate.ts'
 import { suggestions, moods } from '../../../packages/engine/analyse.ts'
 import { labels } from '../../../packages/engine/compose.ts'
@@ -40,11 +42,19 @@ import { Mark, Fav, Modal, number } from './common.tsx'
 import { Inspector } from './Inspector.tsx'
 import { Settings, randomSeed } from './Settings.tsx'
 import { generateSheet, cancel, resolveRecipes } from './jobs.ts'
-import { fileName, localProject, download } from './storage.ts'
+import {
+  LocalConflict,
+  fileName,
+  openLocal,
+  saveLocal,
+  newSlot,
+  rememberView,
+  download,
+} from './storage.ts'
 import './style.css'
 
 type Tab = 'Explore' | 'Favourites' | 'Variants'
-type Popup = 'exports' | 'compare' | 'round' | 'settings' | 'history' | 'clear' | 'about'
+type Popup = 'projects' | 'exports' | 'compare' | 'round' | 'settings' | 'history' | 'clear' | 'about'
 const notices =
   (globalThis as typeof globalThis & { inlineNotices?: string }).inlineNotices ??
   import.meta.env.BASE_URL + 'notices.txt'
@@ -60,7 +70,9 @@ function App() {
   const [progress, setProgress] = useState('Loading fonts')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState<Project>()
-  const [storageError, setStorageError] = useState(false)
+  const [storageError, setStorageError] = useState<Error>()
+  const [initialSlot] = useState(newSlot)
+  const slot = useRef<Slot>(initialSlot)
   const [dark, setDark] = useState(false)
   const [columns, setColumns] = useState(4)
   const [focus, setFocus] = useState(0)
@@ -111,15 +123,33 @@ function App() {
       setProgress('')
     }
   }
+  function storageIssue(e: unknown) {
+    setStorageError(
+      e instanceof Error && e.name === 'Error'
+        ? e
+        : new Error('Local save unavailable. Download your project to keep it.'),
+    )
+  }
   function remember(p: Project) {
     setProject(p)
-    localProject(p)
+    const target = slot.current
+    saveLocal(target, p)
       .then(() => {
-        setStorageError(false)
+        if (target !== slot.current) return
+        setStorageError(undefined)
         setSaved(p)
       })
-      .catch(() => setStorageError(true))
+      .catch((e) => {
+        if (target === slot.current) storageIssue(e)
+      })
   }
+  useEffect(() => {
+    if (!sheet) return
+    const target = slot.current
+    void rememberView(target, { active: sheet.id, columns, dark }).catch((e) => {
+      if (target === slot.current) storageIssue(e)
+    })
+  }, [dark, columns, sheet?.id, slot.current.id])
   function openTab(t: Tab) {
     selectMode(false)
     setTab(t)
@@ -165,7 +195,11 @@ function App() {
       setProgress('')
     }
   }
-  async function load(p: Project, proofs: Scene[] = p.proofs?.map((o) => o.scene) ?? []) {
+  async function load(
+    p: Project,
+    proofs: Scene[] = p.proofs?.map((o) => o.scene) ?? [],
+    local?: NonNullable<Awaited<ReturnType<typeof openLocal>>>,
+  ) {
     let next: Scene[]
     try {
       next = await resolveRecipes(p.recipes, record)
@@ -178,26 +212,54 @@ function App() {
     for (const s of proofs)
       if (!byId.has(s.recipeId) || hash(byId.get(s.recipeId)) !== hash(s))
         throw Error('A frozen proof differs from the editable design. The file was not opened.')
+    slot.current = local?.slot ?? newSlot()
+    const view = local?.view
+    const index = p.sheets.findIndex((s) => s.id === view?.active)
     setScenes(Object.fromEntries(next.map((s) => [s.recipeId, s])))
-    remember(p)
-    choose(p.sheets.length - 1, p)
+    if (local?.slot.version) {
+      setProject(p)
+      setSaved(p)
+      setStorageError(undefined)
+    } else remember(p)
+    choose(index >= 0 ? index : p.sheets.length - 1, p)
+    if (view) {
+      setDark(!!view.dark)
+      if ([2, 4, 8].includes(view.columns)) setColumns(view.columns)
+    }
     if (p.variants.length) openTab('Variants')
   }
-  useEffect(() => {
-    async function restore() {
-      const p = await localProject().catch(() => {
-        setStorageError(true)
+  async function restore(key?: string) {
+    show(undefined)
+    setError('')
+    setProgress('Opening project')
+    try {
+      const data = await openLocal(key).catch((e) => {
+        storageIssue(e)
         return undefined
       })
-      if (!p) return generate(example, true)
-      try {
-        await load(openProject(p))
-      } catch (e) {
-        report(e)
-      } finally {
-        setProgress('')
-      }
+      if (data) {
+        const content = readPortable(data.project)
+        if (content.kind === 'proof') viewProofs(content)
+        else await load(content.project, content.proofs, data)
+      } else if (!key) await generate(example, true)
+    } catch (e) {
+      report(e)
+    } finally {
+      setProgress('')
     }
+  }
+  function blank() {
+    slot.current = newSlot()
+    setProject(undefined)
+    setSaved(undefined)
+    setScenes({})
+    setBrief({ ...example, name: '', boundaries: [], count: 64, algorithm: 2 })
+    setActive(0)
+    setError('')
+    setStorageError(undefined)
+    openTab('Explore')
+  }
+  useEffect(() => {
     void restore()
   }, [])
   async function importProject(f: File) {
@@ -403,7 +465,15 @@ function App() {
               <SlidersHorizontal />
             </button>
             {busy ? (
-              <button type="button" className="primary" onClick={cancel}>
+              <button
+                key="cancel"
+                type="button"
+                className="primary"
+                onClick={(e) => {
+                  e.preventDefault()
+                  cancel()
+                }}
+              >
                 <X />
                 Cancel
               </button>
@@ -430,14 +500,39 @@ function App() {
               </button>
             </span>
           )}
-          {storageError && <span>Local save unavailable. Download your project to keep it.</span>}
+          {storageError && (
+            <span className="error">
+              {storageError.message}
+              {project &&
+                (storageError instanceof LocalConflict ? (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      slot.current = newSlot()
+                      remember(project)
+                    }}
+                  >
+                    Save a copy
+                  </button>
+                ) : (
+                  <button className="link" onClick={save}>
+                    Download project
+                  </button>
+                ))}
+            </span>
+          )}
           {!busy && !error && sheet?.warnings.map((w) => <span key={w}>{w}</span>)}
         </div>
         <div className="sheetBar">
           {tab === 'Explore' ? (
             <>
-              <button className="sheetTitle" title="Sheet history" onClick={() => show('history')}>
-                <h1>Sheet {number(active + 1)}</h1>
+              <button
+                className="sheetTitle"
+                title="Sheet history"
+                disabled={busy}
+                onClick={() => show('history')}
+              >
+                <h1>{sheet ? 'Sheet ' + number(active + 1) : 'New project'}</h1>
                 <ChevronDown />
               </button>
               <span className="meta">
@@ -638,7 +733,7 @@ function App() {
           </section>
         )}
         <footer>
-          <button onClick={() => show('history')}>
+          <button disabled={busy} onClick={() => show('history')}>
             <History /> Sheet history
           </button>
           <span className="spacer" />
@@ -686,8 +781,26 @@ function App() {
       {popup === 'settings' && (
         <Settings brief={brief} apply={(b) => generate(b)} close={() => show(undefined)} />
       )}
+      {popup === 'projects' && (
+        <LocalProjects
+          current={slot.current.id}
+          create={blank}
+          select={(id) => void restore(id)}
+          open={() => {
+            show(undefined)
+            file.current?.click()
+          }}
+          close={() => show(undefined)}
+        />
+      )}
       {popup === 'history' && (
         <Modal title="Sheet history" close={() => show(undefined)}>
+          <button className="localLibrary" onClick={() => show('projects')}>
+            <FolderOpen />
+            Local projects
+            <span className="spacer" />
+            <ChevronRight />
+          </button>
           <div className="history">
             {project?.sheets
               .map((s, i) => (
@@ -709,12 +822,12 @@ function App() {
               .reverse()}
           </div>
           <div className="dialogFoot">
-            <button className="link" onClick={() => show('clear')}>
+            <button className="link" disabled={!project} onClick={() => show('clear')}>
               <Trash2 />
               Clear local project
             </button>
             <span className="spacer" />
-            <button className="black" onClick={save}>
+            <button className="black" disabled={!project} onClick={save}>
               <Download />
               Save project
             </button>
@@ -734,13 +847,13 @@ function App() {
             <button
               className="primary"
               onClick={async () => {
-                await localProject(null)
-                show(undefined)
-                setProject(undefined)
-                setScenes({})
-                setBrief(example)
-                setActive(0)
-                openTab('Explore')
+                try {
+                  await saveLocal(slot.current, null)
+                  blank()
+                } catch (e) {
+                  show(undefined)
+                  storageIssue(e)
+                }
               }}
             >
               Clear project
@@ -753,7 +866,8 @@ function App() {
           <div className="settings">
             <p>
               LogoStub is a wordmark studio with 14 bundled families. Your words and favourites stay in
-              this browser. Save a project file to back up your work before opening another project.
+              this browser. Imports open as separate projects. Use Sheet history to switch projects and
+              download a file for a permanent backup.
             </p>
             <p>
               Use arrow keys to navigate, Enter to inspect, Space to select and Escape to close. Set

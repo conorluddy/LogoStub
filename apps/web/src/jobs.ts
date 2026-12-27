@@ -33,7 +33,7 @@ export function run(task: Task, progress?: Pending['progress']) {
       else job.done(data.result)
     }
     worker.onerror = (e) => {
-      console.error(e.message, e.filename, e.lineno)
+      e.preventDefault()
       waiting.forEach((job) => job.fail(new Error('Rendering worker failed. Please retry.')))
       cancel()
     }

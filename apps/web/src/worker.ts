@@ -27,7 +27,6 @@ self.onmessage = async ({ data: { task, id } }: MessageEvent<{ task: Task; id: n
     }
   } catch (e) {
     if (!(e instanceof Problem)) {
-      console.error(e)
       ready = undefined
     }
     self.postMessage({

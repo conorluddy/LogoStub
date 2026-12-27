@@ -22,7 +22,9 @@ Open **08** in the starting Afterset sheet. Set **Letter case** to uppercase and
 
 ## Keep your work
 
-LogoStub stores the active project in IndexedDB. Browser storage can be cleared or evicted. Download a project file before switching computers or clearing site data. **Open project** accepts a project or a single design.
+LogoStub saves projects in this browser using IndexedDB. Choose **Sheet history → Local projects** to start a new project or reopen an earlier one. **Open project** imports a project or design as a separate copy. If another tab saves changes first, **Save a copy** keeps your edits separately. **Clear local project** removes only the current copy.
+
+Browser storage can be cleared or evicted. Download a project file before switching computers or clearing site data. When storage is blocked you can still generate and download designs.
 
 | File | Contents |
 | --- | --- |

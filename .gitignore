@@ -9,3 +9,4 @@ test-results/
 output/Wordmark-Engine.html
 __pycache__/
 output/LogoStub.html
+output/public/

@@ -1258,3 +1258,27 @@ p {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.localLibrary {
+  padding: 18px 24px;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.localLibrary:hover {
+  background: #f6f6f4;
+}
+.projects small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  margin-top: 4px;
+}
+.projects p {
+  padding: 15px;
+}
+.projects button {
+  white-space: normal;
+}
+.projects button span {
+  font-size: 12px;
+}
